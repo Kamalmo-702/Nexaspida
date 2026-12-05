@@ -1,0 +1,1 @@
+{"_source":{"agent":{"ip":"192.168.56.10","name":"lab-agent","id":"004"},"data":{"file":"/usr/bin/md5sum","title":"Trojaned version of file detected."},"rule":{"level":7,"description":"Host-based anomaly detection event (rootcheck).","id":"510"},"id":"1796486807.11864","full_log":"Trojaned version of file '/usr/bin/md5sum' detected."}}

@@ -1,0 +1,14 @@
+[
+  {
+    "id": "1796486807.11864",
+    "rule": "Host-based anomaly detection event (rootcheck).",
+    "rule_id": "510",
+    "level": 7,
+    "agent": "lab-agent",
+    "full_log": "Trojaned version of file '/usr/bin/md5sum' detected.",
+    "data": {
+      "file": "/usr/bin/md5sum",
+      "title": "Trojaned version of file detected."
+    }
+  }
+]

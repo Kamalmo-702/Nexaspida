@@ -1,0 +1,10 @@
+[
+  {
+    "id": "1796487485.38218",
+    "rule": "syslog: User authentication failure.",
+    "rule_id": "2501",
+    "level": 5,
+    "agent": "lab-agent",
+    "full_log": "Dec 05 16:18:04 lab-host gdm-password][19601]: pam_unix(gdm-password:auth): authentication failure; logname= uid=0 euid=0 tty=/dev/tty1 ruser= rhost=  user=labuser"
+  }
+]

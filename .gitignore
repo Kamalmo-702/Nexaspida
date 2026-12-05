@@ -1,0 +1,33 @@
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Runtime state written by the agent (never commit)
+audit.log
+pending.json
+pending.json.tmp
+
+# Backups
+*.bak
+*.bak2
+
+# Secrets / credentials / VPN configs
+.env
+.env.*
+*.ovpn
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*
+*secret*
+*apikey*
+*api_key*
+
+# Large binaries (e.g. the Wazuh agent installer)
+*.deb
+
+# Local originals kept out of git
+_to_delete/
