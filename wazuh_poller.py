@@ -36,6 +36,11 @@ import argparse, base64, datetime, json, os, ssl, sys, time
 import urllib.request
 
 AUTH_GROUPS = ["authentication_failed", "authentication_failures"]
+# patch17: extra rule.groups names whose alerts also get a failed_logins-style
+# count (e.g. recon, ids, web, attack). Empty by default: no behavior change
+# unless set. Verify the exact group names your own alerts carry before setting.
+EVIDENCE_GROUPS = set(AUTH_GROUPS) | set(
+    x.strip() for x in os.environ.get("EVIDENCE_GROUPS", "").split(",") if x.strip())
 WINDOW_MIN = int(os.environ.get("COUNT_WINDOW_MIN", "10"))
 TS_FMT = "%Y-%m-%dT%H:%M:%S.%f%z"
 
@@ -124,7 +129,7 @@ def _window(ts):
 def count_live(ip, agent, ts):
     start, end = _window(ts)
     flt = [{"term": {"data.srcip": ip}},
-           {"terms": {"rule.groups": AUTH_GROUPS}},
+           {"terms": {"rule.groups": list(EVIDENCE_GROUPS)}},
            {"range": {"timestamp": {"gte": start, "lte": end}}}]
     if agent:
         flt.append({"term": {"agent.name": agent}})
@@ -143,7 +148,7 @@ def count_file(ip, agent, ts, all_hits):
     for h in all_hits:
         s = h.get("_source", h)
         d, r = s.get("data") or {}, s.get("rule") or {}
-        if (d.get("srcip") == ip and set(r.get("groups") or []) & set(AUTH_GROUPS)
+        if (d.get("srcip") == ip and set(r.get("groups") or []) & EVIDENCE_GROUPS
                 and (not agent or (s.get("agent") or {}).get("name") == agent)
                 and start <= s.get("timestamp", "")[:23] + "+0000" <= end):
             n += 1
@@ -155,7 +160,7 @@ def add_counts(alerts, hits, all_hits=None):
         s = h.get("_source", h)
         groups = set((s.get("rule") or {}).get("groups") or [])
         ip = a.get("srcip")
-        if not ip or not (groups & set(AUTH_GROUPS)):
+        if not ip or not (groups & EVIDENCE_GROUPS):
             continue
         try:
             n = (count_file(ip, a.get("agent"), s["timestamp"], all_hits) if all_hits is not None

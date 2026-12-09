@@ -8,6 +8,9 @@ import json, sys
 def _first(x):
     return x[0] if isinstance(x, list) and x else x
 
+import os
+
+
 def convert(w):
     src = w.get("_source", w)           # accepts the full hit or just _source
     rule = src.get("rule", {}) or {}
@@ -33,8 +36,12 @@ def convert(w):
     # the two. It is a floor, not an exact count.
     freq = rule.get("frequency")
     prev = src.get("previous_output")
-    is_auth = bool(set(rule.get("groups") or []) & {"authentication_failed", "authentication_failures"})
-    if is_auth and (freq or prev):
+    # patch17: also count non-SSH alerts whose rule.groups match EVIDENCE_GROUPS
+    # (env var, comma-separated; default empty = SSH auth groups only, same as before)
+    _extra_groups = set(x.strip() for x in os.environ.get("EVIDENCE_GROUPS", "").split(",") if x.strip())
+    is_evidence = bool(set(rule.get("groups") or [])
+                       & ({"authentication_failed", "authentication_failures"} | _extra_groups))
+    if is_evidence and (freq or prev):
         n_prev = (len(prev.splitlines()) + 1) if prev else 0
         out["failed_logins"] = max(int(freq or 0), n_prev)
     if prev:
