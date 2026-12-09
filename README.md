@@ -68,7 +68,9 @@ Other safety measures:
 ### Approval queue (`pending.json` + `approve.py`)
 With `QUEUE=1` (default), a block that passes the guardrails is **not**
 executed. It becomes a pending request in `pending.json`, and duplicate pending
-requests for the same IP are merged. A human then reviews it with `approve.py`.
+requests for the same IP are merged. A human then reviews it with `approve.py`
+(CLI) or `approve_gui.py` (local web page; it calls the same functions in
+`approve.py`).
 On approval, `execute_block` re-checks the internal-network and allowlist
 policy before acting (and is still a dry run).
 
@@ -108,6 +110,7 @@ ollama pull qwen3:8b
 python3 -m venv venv
 source venv/bin/activate
 pip install ollama
+pip install flask   # only needed for approve_gui.py
 
 # 3. Build the local MITRE ATT&CK database (downloads ~55 MB of STIX data once)
 python3 build_mitre.py
@@ -164,6 +167,31 @@ python approve.py approve 3    # approve request #3 (re-checks policy, DRY_RUN)
 python approve.py reject 3     # reject request #3
 python approve.py clear        # empty the queue
 ```
+
+### Review the approval queue in a browser (`approve_gui.py`)
+> **Warning: local-only tool, no authentication.** Anyone who can reach the
+> server can approve or reject block requests. It binds to `127.0.0.1` only and
+> must never be exposed beyond localhost: do not change the host to
+> `0.0.0.0`, put it behind a reverse proxy, or port-forward it.
+
+`approve_gui.py` is a small Flask page that replaces the CLI for approving and
+rejecting queued block requests. Each pending request in `pending.json` is
+shown as a card (alert id, rule, source IP, evidence count, the model's reason,
+requested duration) with **Approve** and **Reject** buttons. The buttons call
+`approve_request` / `reject_request` from `approve.py`, so the policy re-check
+and `DRY_RUN` behave exactly as with the CLI. Below the queue, the last 20
+lines of `audit.log` are shown, newest first. Rule and reason show as
+"not recorded" when the queue entry has no such field (the current queue
+format does not store them).
+
+```bash
+pip install flask
+python approve_gui.py              # http://127.0.0.1:5000/
+python approve_gui.py --port 5050  # or APPROVE_GUI_PORT=5050
+```
+
+Run it from the repo root: `audit.log` is read from the current directory,
+the same place `agent.py` writes it.
 
 ### Wazuh alerts
 ```bash
