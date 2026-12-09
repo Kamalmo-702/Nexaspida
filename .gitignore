@@ -36,3 +36,5 @@ alerts_sample.json
 poller_state.json
 agent.py.bak*
 alerts_brute.json
+live_*.log
+*.bak*

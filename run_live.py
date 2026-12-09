@@ -36,11 +36,94 @@ def outcome(actions):
     return "no action recorded"
 
 
+# ---- patch16: grouping + block de-duplication --------------------------------
+import os as _os, time as _time
+GROUP_RULES = set(x.strip() for x in _os.environ.get("GROUP_RULES", "5710").split(",") if x.strip())
+GROUP_WINDOW_S = int(_os.environ.get("GROUP_WINDOW_MIN", "10")) * 60
+BLOCK_DEDUPE_S = int(_os.environ.get("BLOCK_DEDUPE_MIN", "60")) * 60
+_ESC = {}      # (rule, ip-or-agent) -> time the first alert of the window was handled
+_QUEUED = {}   # ip -> time a block request was queued
+_HIGH = {}     # (rule, ip-or-agent) -> last counter >= MIN_FAILED_FOR_BLOCK sent to the model
+
+
+def _pending_mentions(ip):
+    try:
+        with open(_os.environ.get("QUEUE", "pending.json")) as f:
+            return ip in f.read()
+    except OSError:
+        return False
+
+
+def _audit_grouped(alert, why):
+    try:
+        _s = getattr(agent, "_safe", str)
+        agent.audit("grouped", {"alert_id": _s(alert.get("id", "")), "rule_id": _s(alert.get("rule_id")),
+                                "srcip": _s(alert.get("srcip")), "failed_logins": alert.get("failed_logins"),
+                                "why": why})
+    except Exception:
+        pass
+
+
+def group_check(alert):
+    """Return a result text if the alert is grouped, else None (= send it to the model)."""
+    try:
+        now = _time.time()
+        ip = alert.get("srcip")
+        rule = str(alert.get("rule_id"))
+        failed = alert.get("failed_logins")
+        if ip and failed is not None and ip in _QUEUED:
+            if now - _QUEUED[ip] < BLOCK_DEDUPE_S and _pending_mentions(ip):
+                _audit_grouped(alert, "block request for this IP is already queued")
+                return "grouped (block request already queued)"
+            _QUEUED.pop(ip, None)
+        if rule in GROUP_RULES:
+            key = (rule, ip or str(alert.get("agent")))
+            first = _ESC.get(key)
+            if first is not None and now - first < GROUP_WINDOW_S:
+                try:
+                    enough = failed is not None and int(failed) >= max(agent.MIN_FAILED_FOR_BLOCK, 2 * _HIGH.get(key, 0))
+                except (TypeError, ValueError):
+                    enough = False
+                if not enough:
+                    _audit_grouped(alert, f"repeat of rule {rule} from {key[1]} inside the window")
+                    return "grouped (already escalated, repeated alert)"
+    except Exception:
+        pass
+    return None
+
+
+def group_record(alert, res):
+    try:
+        now = _time.time()
+        ip = alert.get("srcip")
+        rule = str(alert.get("rule_id"))
+        if ip and str(res).startswith("BLOCK QUEUED"):
+            _QUEUED[ip] = now
+        if rule in GROUP_RULES:
+            key = (rule, ip or str(alert.get("agent")))
+            first = _ESC.get(key)
+            if first is None or now - first >= GROUP_WINDOW_S:
+                _ESC[key] = now
+                _HIGH.pop(key, None)
+            try:
+                _f = int(alert.get("failed_logins"))
+                if _f >= agent.MIN_FAILED_FOR_BLOCK:
+                    _HIGH[key] = _f
+            except (TypeError, ValueError):
+                pass
+    except Exception:
+        pass
+# ---- end patch16 --------------------------------------------------------------
+
+
 def handle(alert, raw_hit):
     t = datetime.datetime.now().strftime("%H:%M:%S")
     try:
-        agent.run_agent(alert)
-        res = outcome(agent.ACTIONS)
+        res = group_check(alert)
+        if res is None:
+            agent.run_agent(alert)
+            res = outcome(agent.ACTIONS)
+            group_record(alert, res)
     except Exception as e:                      # Ollama down, bad alert, ...
         res = f"ERROR ({type(e).__name__}: {e}) -> not processed"
     print(f"[{t}] id={alert.get('id')} rule={alert.get('rule_id')} level={alert.get('level')} "
