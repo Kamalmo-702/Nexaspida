@@ -31,3 +31,7 @@ pending.json.tmp
 
 # Local originals kept out of git
 _to_delete/
+alerts_live.json
+alerts_sample.json
+poller_state.json
+agent.py.bak*

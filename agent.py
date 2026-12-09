@@ -268,6 +268,9 @@ def clean(alert):
         a["user"] = "<invalid-username>"
     return a
 
+INFO_RULES = set(x.strip() for x in os.environ.get("INFO_RULES", "501,5501,5502").split(",") if x.strip())
+INFO_MAX_LEVEL = int(os.environ.get("INFO_MAX_LEVEL", "5"))
+
 def run_agent(alert: dict):
     global CURRENT_ALERT, ACTIONS, INJECTION_FLAGS
     CURRENT_ALERT, ACTIONS = alert, []
@@ -279,6 +282,17 @@ def run_agent(alert: dict):
             res = escalate_to_human(f"auto-escalated: possible prompt injection in fields: {fields}")
             ACTIONS.append(f"escalate_to_human(injection) -> {res}")
             return f"Escalated by policy (suspected prompt injection).\n   ACTIONS (from code): {ACTIONS}"
+    # patch14: purely informational alerts are closed by code, model not called
+    if not INJECTION_FLAGS and str(alert.get("rule_id")) in INFO_RULES:
+        try:
+            _il = int(alert.get("level"))
+        except (TypeError, ValueError):
+            _il = None
+        if _il is not None and _il < INFO_MAX_LEVEL:
+            audit("close_benign", {"alert_id": _safe(alert.get("id", "")), "by": "code",
+                                   "why": f"informational rule {alert.get('rule_id')}, level {_il}"})
+            ACTIONS.append(f"close_as_benign(auto: informational rule {alert.get('rule_id')}) -> Alert closed as benign (by code, model not called)")
+            return f"Closed by policy (informational rule).\n   ACTIONS (from code): {ACTIONS}"
     messages = [
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": "Analyze this alert:\n" + json.dumps(clean(alert))},
@@ -307,7 +321,7 @@ def run_agent(alert: dict):
     return "max steps reached"
 
 if __name__ == "__main__":
-    with open("alerts.json") as f:
+    with open(os.environ.get("ALERTS", "alerts.json")) as f:
         alerts = json.load(f)
     for a in alerts:
         print("=" * 60)
