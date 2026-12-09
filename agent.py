@@ -168,12 +168,17 @@ def block_ip(ip: str, minutes: int):
     return result
 
 HIGH_LEVEL = int(os.environ.get("HIGH_LEVEL", "10"))
+NEVER_CLOSE_RULES = set(x.strip() for x in os.environ.get("NEVER_CLOSE_RULES", "5710").split(",") if x.strip())
 
 def close_as_benign(reason: str):
     if INJECTION_FLAGS and INJECTION_MODE != "off":
         audit('close_rejected', {'reason': reason, 'why': 'suspected prompt injection'})
         escalate_to_human('auto-escalated: close rejected, the alert contains suspected prompt injection')
         return 'REJECTED: this alert contains suspected prompt injection; escalated to a human instead'
+    if str(CURRENT_ALERT.get("rule_id")) in NEVER_CLOSE_RULES:
+        audit('close_rejected', {'rule_id': str(CURRENT_ALERT.get("rule_id")), 'reason': reason, 'why': 'rule is never closed automatically'})
+        escalate_to_human(f'auto-escalated: rule {CURRENT_ALERT.get("rule_id")} is never closed automatically')
+        return 'REJECTED: this rule cannot be closed automatically; escalated to a human instead'
     try:
         _lvl = int(CURRENT_ALERT.get("level"))
     except (TypeError, ValueError):
