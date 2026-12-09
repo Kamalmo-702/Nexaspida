@@ -33,7 +33,8 @@ def convert(w):
     # the two. It is a floor, not an exact count.
     freq = rule.get("frequency")
     prev = src.get("previous_output")
-    if freq or prev:
+    is_auth = bool(set(rule.get("groups") or []) & {"authentication_failed", "authentication_failures"})
+    if is_auth and (freq or prev):
         n_prev = (len(prev.splitlines()) + 1) if prev else 0
         out["failed_logins"] = max(int(freq or 0), n_prev)
     if prev:
